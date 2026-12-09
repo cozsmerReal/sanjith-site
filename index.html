@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sanjith · Engineer in progress</title>
+  <meta name="description" content="Sanjith, IB Grade 11 student in Singapore. Robotics, space settlement design, NASA HERC, code, 3D design and debate, mapped as a graph in space.">
+  <meta name="theme-color" content="#050813">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash && scrollY < 40) document.body.classList.add('is-intro', 'intro-name');</script>
+  <a class="skip" href="#index">Skip to content</a>
+  <div class="cursor" id="cursor" aria-hidden="true"><span></span></div>
+
+  <!-- one 3D scene behind the whole page; scrolling moves the camera through it -->
+  <div class="stage" aria-hidden="true">
+    <canvas class="stage-canvas" id="graph"></canvas>
+    <div class="stage-labels" id="labels"></div>
+  </div>
+
+  <header class="frame" id="frame">
+    <a class="frame-mark" href="#top" aria-label="Sanjith, back to the graph">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4.2"/><circle cx="6" cy="8" r="2.2"/><circle cx="26" cy="7" r="2.2"/><circle cx="25" cy="25" r="2.2"/><circle cx="7" cy="24" r="2.2"/><path d="M16 16 6 8M16 16l10-9M16 16l9 9M16 16l-9 8M26 7l-1 18"/></svg>
+    </a>
+    <nav class="frame-nav" aria-label="Sections">
+      <a href="#web-full">Web</a>
+      <a href="#index">Index</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <aside class="panel glass" id="panel" aria-live="polite" aria-labelledby="panelTitle" hidden>
+    <button class="panel-close" id="panelClose" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <h2 class="panel-title" id="panelTitle"></h2>
+    <div class="panel-meta">
+      <p class="panel-result" id="panelResult"></p>
+      <p class="panel-when" id="panelWhen"></p>
+    </div>
+    <figure class="photo panel-photo" id="panelPhoto"></figure>
+    <p class="panel-text" id="panelText"></p>
+    <div class="panel-links">
+      <p class="panel-links-label">Connected to</p>
+      <ul id="panelLinks"></ul>
+    </div>
+  </aside>
+
+  <main>
+    <section class="hero" id="top" aria-label="Sanjith">
+      <div class="hero-stage">
+        <h1 class="hero-name" id="heroName">Sanjith</h1>
+        <div class="hero-foot">
+          <p class="hero-meta">IB Grade 11 · Singapore</p>
+          <p class="hero-meta hero-scroll" aria-hidden="true">Scroll</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="welcome" id="welcome" aria-label="Welcome">
+      <div class="welcome-stage">
+        <p class="welcome-line">Welcome to my <em>web of thoughts.</em></p>
+      </div>
+    </section>
+
+    <section class="web" id="web" aria-label="The web">
+      <span class="anchor" id="web-full"></span>
+      <div class="web-stage">
+        <p class="web-line">Robotics, space settlements, code, <br>3D design and debate. <em>Engineer in progress.</em></p>
+        <p class="hero-hint" id="hint"><span class="hint-dot" aria-hidden="true"></span><span>Drag to orbit. Click a planet.</span></p>
+      </div>
+    </section>
+
+    <section class="index" id="index" aria-labelledby="indexTitle">
+      <h2 class="sr-only" id="indexTitle">Index</h2>
+      <ul class="idx-list" id="idxList"></ul>
+      <p class="idx-note">Pick a word to bring its constellation forward, then a name to open it.</p>
+    </section>
+
+    <section class="timeline" id="timeline" aria-labelledby="timelineTitle">
+      <div class="tl-stage">
+        <h2 class="sr-only" id="timelineTitle">Timeline</h2>
+        <p class="thread-line" id="threadLine" aria-hidden="true">The same thoughts, <em>threaded by time.</em></p>
+        <ol class="tl-cards" id="tlCards"></ol>
+        <div class="tl-line" id="tlLine">
+          <span class="tl-line-fill" aria-hidden="true"></span>
+          <span class="tl-line-head" id="tlHead" aria-hidden="true"></span>
+          <ol class="tl-ticks" id="tlTicks" aria-label="Jump to a moment"></ol>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="close" id="contact">
+    <p class="close-big" id="closeBig" lang="fr">Bienvenue <br>chez moi</p>
+    <div class="close-row" id="closeRow">
+      <p class="close-text">Building something, running a competition, or looking for a teammate? Say hello.</p>
+      <ul class="close-links">
+        <li><a href="#" aria-disabled="true" data-placeholder>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6"/></svg>
+          Instagram <span class="soon">link soon</span></a></li>
+        <li><a href="#" aria-disabled="true" data-placeholder>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.6v.1M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.3-2.6s2.2.9 2.2 2.6V16"/></svg>
+          LinkedIn <span class="soon">link soon</span></a></li>
+      </ul>
+    </div>
+    <p class="close-foot"><span>© 2026 Sanjith</span><span>Background: Hubble Ultra Deep Field, NASA / ESA</span><a href="#top" class="foot-top">Back to the web <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a></p>
+  </footer>
+</body>
+</html>
