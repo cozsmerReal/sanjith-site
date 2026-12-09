@@ -144,10 +144,11 @@ main > section :is(a, button, h2, h3, p, li, dl), .close :is(a, p, li) { pointer
 body.is-intro { background: #000; }
 body.is-intro .stage { opacity: 0; }
 body.is-intro .frame { opacity: 0; transform: translateY(-8px); pointer-events: none; }
-body.intro-name .hero-name { animation: ignite 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+body.intro-name .hero-name { animation: ignite 4.8s ease-in-out both; }
 @keyframes ignite {
-  0% { color: #fff; text-shadow: 0 0 14px rgb(235 240 255 / 0.95), 0 0 50px rgb(170 195 255 / 0.8), 0 0 130px rgb(127 162 255 / 0.55); }
-  100% { color: var(--text); text-shadow: none; }
+  /* lit from the first frame, held bright for a while, then it slowly settles */
+  0%, 50% { color: #fff; text-shadow: 0 0 14px rgb(235 240 255 / 0.95), 0 0 50px rgb(170 195 255 / 0.8), 0 0 130px rgb(127 162 255 / 0.55); }
+  100% { color: var(--text); text-shadow: 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent; }
 }
 
 /* ---------- 01 · the name: scrolling flies you through it ---------- */
@@ -239,10 +240,10 @@ body.is-intro .hero-foot { opacity: 0; }
 .index::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(3 5 13 / 0.78), rgb(3 5 13 / 0.3) 40%, transparent 58%); }
 .index > * { position: relative; }
 .idx-list { margin-top: 22px; width: min(52rem, 54vw); }
-.idx-word { display: inline-flex; align-items: flex-start; gap: 0.12em; border: 0; background: none; padding: 0.02em 0; cursor: pointer; text-align: left; font: 300 clamp(2.4rem, 5vw, 5.4rem)/1 var(--f-display); letter-spacing: -0.03em; color: var(--text); transition: color 0.45s var(--ease-out), transform 0.6s var(--ease-out); }
-.idx-word sup { font: var(--label); letter-spacing: var(--label-ls); color: var(--text-2); margin-top: 0.7em; }
-.idx-word { color: rgb(243 245 250 / 0.5); }
-.idx-word:hover, .idx-word:focus-visible, .idx-list li.is-on .idx-word { color: var(--text); }
+.idx-word { display: inline-flex; align-items: flex-start; gap: 0.12em; border: 0; background: none; padding: 0.02em 0; cursor: pointer; text-align: left; font: 300 clamp(2.4rem, 5vw, 5.4rem)/1 var(--f-display); letter-spacing: -0.03em; color: var(--text); transition: color 0.45s var(--ease-out), text-shadow 0.45s var(--ease-out), transform 0.6s var(--ease-out); }
+.idx-word sup { font: var(--label); letter-spacing: var(--label-ls); color: var(--text); margin-top: 0.7em; }
+/* every word is white; hovering lights it up like a star */
+.idx-word:hover, .idx-word:focus-visible { color: #fff; text-shadow: 0 0 12px rgb(235 240 255 / 0.85), 0 0 34px rgb(170 195 255 / 0.55), 0 0 70px rgb(127 162 255 / 0.35); }
 .idx-list li.is-on .idx-word { transform: translateX(0.12em); }
 .idx-items { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.55s var(--ease-out); }
 .idx-items > ul { overflow: hidden; display: flex; flex-wrap: wrap; gap: 4px 22px; }

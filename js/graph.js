@@ -31,7 +31,10 @@ float noise(vec2 p){
   vec2 u = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
 }
-float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<5;i++){ v += a*noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<6;i++){ v += a*noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }
+
+// ridged noise: thin bright filaments, like gas pulled into strands
+float ridged(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<5;i++){ v += a * (1.0 - abs(noise(p) * 2.0 - 1.0)); p = p * 2.1 + 3.3; a *= 0.5; } return v; }
 
 // a layer of point stars: density by cell probability, warm or cool, each twinkling at its own pace
 vec3 starLayer(vec2 p, float scale, float keep, float t){
@@ -41,7 +44,7 @@ vec3 starLayer(vec2 p, float scale, float keep, float t){
   vec2 o = hash2(id + 3.1) - 0.5;
   float d = length(f - o * 0.75);
   float m = (h - keep) / (1.0 - keep);
-  float tw = 0.65 + 0.35 * sin(t * (0.6 + h * 2.6) + h * 50.0);
+  float tw = 0.88 + 0.12 * sin(t * (0.12 + h * 0.45) + h * 50.0);
   vec3 tint = mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.86, 0.7), step(0.7, hash(id + 9.3)));
   return tint * smoothstep(0.08, 0.0, d) * (0.35 + m * 1.4) * tw;
 }
@@ -54,7 +57,7 @@ vec3 brightStars(vec2 p, float t){
   float r = length(d);
   float core = exp(-r * 70.0) * 1.6 + exp(-r * 18.0) * 0.18;
   float spikes = (exp(-abs(d.x) * 260.0) * exp(-abs(d.y) * 9.0) + exp(-abs(d.y) * 260.0) * exp(-abs(d.x) * 9.0)) * 0.55;
-  float tw = 0.8 + 0.2 * sin(t * 0.9 + hash(id) * 30.0);
+  float tw = 0.94 + 0.06 * sin(t * 0.2 + hash(id) * 30.0);
   vec3 tint = mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 0.9, 0.78), hash(id + 2.0));
   return tint * (core + spikes) * tw;
 }
@@ -94,19 +97,26 @@ void main(){
            + vec3(0.42, 0.18, 0.62) * smoothstep(0.4, 0.95, n2) * 0.85
            + vec3(0.85, 0.3, 0.45) * smoothstep(0.55, 1.0, n1 * n2 * 1.9) * 0.6
            + vec3(0.12, 0.42, 0.5) * smoothstep(0.5, 1.0, n2 * (1.0 - n1) * 2.2) * 0.45;
+  // fine filaments threaded through the brighter clouds
+  float fil = pow(ridged(q * 2.6 + w * 1.4 + 11.0), 3.0);
+  neb += vec3(0.5, 0.62, 1.0) * fil * smoothstep(0.3, 0.8, n1) * 0.75
+       + vec3(0.9, 0.42, 0.62) * pow(ridged(q * 4.3 - w + 4.0), 5.0) * smoothstep(0.4, 0.9, n2) * 0.45;
+  // small dark knots of dust
+  neb *= 1.0 - smoothstep(0.62, 0.82, fbm(q * 6.0 + w * 3.0 + 17.0)) * 0.3;
   neb *= band * (1.0 - lane * 0.75);
 
   // the pointer is a soft light in the gas
   vec2 dm = (uv - uMouse) * vec2(uAspect, 1.0);
   float glow = exp(-dot(dm, dm) * 9.0) * uMouseOn;
-  col += neb * (0.45 + 0.55 * uRich) * (1.0 + glow * 1.6);
+  col += neb * 1.35 * (0.45 + 0.55 * uRich) * (1.0 + glow * 1.6);
   col += vec3(0.05, 0.07, 0.16) * glow * 0.6;
 
-  col += galaxies(p + 2.0) * (0.25 + 0.75 * uRich) * (1.0 - lane * 0.6);
+  col += (galaxies(p + 2.0) + galaxies(p * 1.9 + 5.3) * 0.45) * (0.25 + 0.75 * uRich) * (1.0 - lane * 0.6);
 
   vec3 st = starLayer(p, 300.0, 0.86, t) * 0.7
           + starLayer(p + 7.0, 140.0, 0.9, t * 1.2) * 0.9
-          + starLayer(p + 13.0, 60.0, 0.93, t * 0.8) * 1.2;
+          + starLayer(p + 13.0, 60.0, 0.93, t * 0.8) * 1.2
+          + starLayer(p + 21.0, 620.0, 0.72, 0.0) * 0.28;   // a fine, still dust of very far stars
   st *= 1.0 - lane * 0.5;
   st *= 1.0 + glow * 1.8;
   col += st + brightStars(p + 0.5, t) * (0.5 + 0.5 * uRich);
@@ -252,7 +262,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
           float l = length(d);
           float near = exp(-l * l * 18.0) * uOn;
           gl_Position = cp;
-          float tw = 0.65 + 0.35 * sin(uTime * (0.8 + aSeed * 2.4) + aSeed * 60.0);
+          float tw = 0.88 + 0.12 * sin(uTime * (0.15 + aSeed * 0.45) + aSeed * 60.0);
           gl_PointSize = (0.7 + aSeed * 0.9) * uScale / -mv.z * (1.0 + near * 1.6);
           vC = aColor; vA = 0.85 * tw + near * 0.6;
         }`,
