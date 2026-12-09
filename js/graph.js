@@ -10,83 +10,114 @@ const SKY_VERT = /* glsl */`
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 
-// Deep space: the Hubble Ultra Deep Field, drifting and breathing, over a faint nebula and twinkling stars.
+// Deep space, made from scratch: drifting nebula clouds with a dust lane, far galaxies, and stars of three depths.
+// The pointer is a soft light that warms the gas and wakes the stars near it; a click sends out a pulse of light.
 const SKY_FRAG = /* glsl */`
 precision highp float;
 varying vec2 vUv;
 uniform float uTime;
 uniform float uAspect;
-uniform sampler2D uPhoto;
-uniform float uPhotoMix;
-uniform float uHasPhoto;
-uniform float uPA;
+uniform float uRich;    // how much of the nebula and galaxies show: full behind the name, thinner later
+uniform float uIn;      // fade-in on load
 uniform vec2 uPar;
-uniform vec2 uMouse;   // pointer in uv
+uniform vec2 uMouse;    // pointer in uv
 uniform float uMouseOn;
-uniform vec3 uRip;     // shockwave: uv x, uv y, start time
+uniform vec3 uRip;      // pulse: uv x, uv y, start time
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }
+vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }
 float noise(vec2 p){
   vec2 i = floor(p), f = fract(p);
   vec2 u = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
 }
-float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<6;i++){ v += a*noise(p); p *= 2.02; a *= 0.5; } return v; }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<5;i++){ v += a*noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }
 
-float stars(vec2 p, float scale, float t){
-  vec2 g = p * scale;
-  vec2 id = floor(g);
-  vec2 f = fract(g) - 0.5;
+// a layer of point stars: density by cell probability, warm or cool, each twinkling at its own pace
+vec3 starLayer(vec2 p, float scale, float keep, float t){
+  vec2 g = p * scale, id = floor(g), f = fract(g) - 0.5;
   float h = hash(id);
-  if (h < 0.92) return 0.0;
-  vec2 o = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
-  float d = length(f - o * 0.7);
-  float tw = 0.6 + 0.4 * sin(t * (1.0 + h * 3.0) + h * 40.0);
-  return smoothstep(0.09, 0.0, d) * tw * (h - 0.92) * 12.5;
+  if (h < keep) return vec3(0.0);
+  vec2 o = hash2(id + 3.1) - 0.5;
+  float d = length(f - o * 0.75);
+  float m = (h - keep) / (1.0 - keep);
+  float tw = 0.65 + 0.35 * sin(t * (0.6 + h * 2.6) + h * 50.0);
+  vec3 tint = mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.86, 0.7), step(0.7, hash(id + 9.3)));
+  return tint * smoothstep(0.08, 0.0, d) * (0.35 + m * 1.4) * tw;
+}
+
+// a few bright stars with soft diffraction spikes
+vec3 brightStars(vec2 p, float t){
+  vec2 g = p * 5.0, id = floor(g), f = fract(g) - 0.5;
+  if (hash(id + 41.0) > 0.11) return vec3(0.0);
+  vec2 d = f - (hash2(id + 7.0) - 0.5) * 0.6;
+  float r = length(d);
+  float core = exp(-r * 70.0) * 1.6 + exp(-r * 18.0) * 0.18;
+  float spikes = (exp(-abs(d.x) * 260.0) * exp(-abs(d.y) * 9.0) + exp(-abs(d.y) * 260.0) * exp(-abs(d.x) * 9.0)) * 0.55;
+  float tw = 0.8 + 0.2 * sin(t * 0.9 + hash(id) * 30.0);
+  vec3 tint = mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 0.9, 0.78), hash(id + 2.0));
+  return tint * (core + spikes) * tw;
+}
+
+// far galaxies: tiny tilted ellipses with a bright core, scattered sparsely
+vec3 galaxies(vec2 p){
+  vec2 g = p * 9.0, id = floor(g), f = fract(g) - 0.5;
+  float h = hash(id + 77.0);
+  if (h > 0.32) return vec3(0.0);
+  vec2 d = f - (hash2(id + 5.0) - 0.5) * 0.5;
+  float a = hash(id + 13.0) * 3.1416;
+  d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
+  float flat_ = 0.25 + hash(id + 29.0) * 0.6;
+  float size = 0.018 + hash(id + 31.0) * 0.04;
+  float r = length(d / vec2(1.0, flat_)) / size;
+  float lum = exp(-r * r * 1.6) * 0.5 + exp(-r * 6.0) * 0.7;
+  vec3 tint = mix(vec3(1.0, 0.78, 0.55), vec3(0.62, 0.72, 1.0), hash(id + 3.0));
+  return tint * lum * (0.6 + h * 3.0);
 }
 
 void main(){
   vec2 uv = vUv;
-  // the pointer is a small mass: space bends around it, and a click sends a ripple through it
-  vec2 m = vec2(uMouse.x * uAspect, uMouse.y);
-  vec2 dm = vec2(uv.x * uAspect, uv.y) - m;
-  float dl = length(dm) + 1e-4;
-  vec2 bend = -dm / dl * min(uMouseOn * 0.0042 / (dl * dl + 0.003), 0.085);
-  float rt = uTime - uRip.z;
-  vec2 dr = vec2(uv.x * uAspect, uv.y) - vec2(uRip.x * uAspect, uRip.y);
-  float rl = length(dr) + 1e-4;
-  float front = rl - rt * 0.5;
-  bend += dr / rl * sin(front * 42.0) * exp(-abs(front) * 16.0) * exp(-rt * 1.2) * step(0.0, rt) * 0.035;
-  uv += bend / vec2(uAspect, 1.0);
-  vec2 p = vec2(uv.x * uAspect, uv.y);
-  vec3 col = mix(vec3(0.012, 0.016, 0.045), vec3(0.03, 0.05, 0.12), uv.y);
+  float t = uTime;
+  vec2 drift = vec2(t * 0.0022, -t * 0.0012);
+  vec2 p = vec2(uv.x * uAspect, uv.y) + drift + uPar * 0.012;
 
-  float t = uTime * 0.01;
-  vec2 q = p * 1.6 + vec2(t, -t * 0.6);
-  float n1 = fbm(q + fbm(q * 0.8 + t));
-  float n2 = fbm(q * 1.7 - vec2(t * 1.3, 0.0) + 4.0);
-  float band = smoothstep(0.15, 0.85, 1.0 - abs(uv.y - 0.62 + (uv.x - 0.5) * 0.35) * 2.2);
-  col += vec3(0.09, 0.20, 0.55) * smoothstep(0.45, 0.95, n1) * 0.65 * band;
-  col += vec3(0.24, 0.12, 0.42) * smoothstep(0.5, 1.0, n2) * 0.5 * band;
-  col += vec3(0.55, 0.22, 0.34) * smoothstep(0.72, 1.0, n1 * n2 * 1.6) * 0.35 * band;
+  vec3 col = mix(vec3(0.02, 0.025, 0.07), vec3(0.045, 0.055, 0.13), uv.y);
 
-  if (uHasPhoto > 0.5 && uPhotoMix > 0.001) {
-    // cover-fit, a slow breathing zoom, a drift, and a little parallax from the pointer
-    vec2 s = uAspect > uPA ? vec2(1.0, uPA / uAspect) : vec2(uAspect / uPA, 1.0);
-    float z = 1.1 + 0.035 * sin(uTime * 0.035);
-    vec2 drift = vec2(sin(uTime * 0.013), cos(uTime * 0.011)) * 0.016;
-    vec2 puv = 0.5 + (uv - 0.5) * s / z + drift + uPar * 0.012;
-    vec3 ph = texture2D(uPhoto, puv).rgb;
-    float lum = dot(ph, vec3(0.3, 0.59, 0.11));
-    float tw = sin(uTime * 1.6 + hash(floor(puv * 420.0)) * 6.2831);
-    ph *= 1.0 + smoothstep(0.45, 0.95, lum) * 0.32 * tw;
-    col = mix(col, ph, uPhotoMix);
-  }
+  // nebula: domain-warped clouds along a slanted band, cut by a darker dust lane
+  vec2 q = p * 1.35;
+  vec2 w = vec2(fbm(q + t * 0.006), fbm(q + vec2(5.2, 1.3) - t * 0.005));
+  float n1 = fbm(q + 1.6 * w);
+  float n2 = fbm(q * 2.1 - 1.2 * w + 8.0);
+  float lane = smoothstep(0.42, 0.72, fbm(q * 3.2 + w * 2.0 + 3.0));
+  float band = 0.35 + 0.65 * smoothstep(0.0, 0.9, 1.0 - abs(uv.y - 0.58 + (uv.x - 0.5) * 0.45) * 1.7);
+  vec3 neb = vec3(0.14, 0.26, 0.62) * smoothstep(0.3, 0.9, n1)
+           + vec3(0.42, 0.18, 0.62) * smoothstep(0.4, 0.95, n2) * 0.85
+           + vec3(0.85, 0.3, 0.45) * smoothstep(0.55, 1.0, n1 * n2 * 1.9) * 0.6
+           + vec3(0.12, 0.42, 0.5) * smoothstep(0.5, 1.0, n2 * (1.0 - n1) * 2.2) * 0.45;
+  neb *= band * (1.0 - lane * 0.75);
 
-  vec3 st = vec3(0.85, 0.9, 1.0) * stars(p, 70.0, uTime) + vec3(0.7, 0.8, 1.0) * stars(p + 13.0, 140.0, uTime * 1.3) * 0.7;
-  col += st * (1.0 - 0.55 * uPhotoMix);
-  // a faint Einstein ring where the light bends
-  col += vec3(0.55, 0.65, 1.0) * uMouseOn * 0.09 * exp(-pow((dl - 0.06) * 60.0, 2.0));
+  // the pointer is a soft light in the gas
+  vec2 dm = (uv - uMouse) * vec2(uAspect, 1.0);
+  float glow = exp(-dot(dm, dm) * 9.0) * uMouseOn;
+  col += neb * (0.45 + 0.55 * uRich) * (1.0 + glow * 1.6);
+  col += vec3(0.05, 0.07, 0.16) * glow * 0.6;
+
+  col += galaxies(p + 2.0) * (0.25 + 0.75 * uRich) * (1.0 - lane * 0.6);
+
+  vec3 st = starLayer(p, 300.0, 0.86, t) * 0.7
+          + starLayer(p + 7.0, 140.0, 0.9, t * 1.2) * 0.9
+          + starLayer(p + 13.0, 60.0, 0.93, t * 0.8) * 1.2;
+  st *= 1.0 - lane * 0.5;
+  st *= 1.0 + glow * 1.8;
+  col += st + brightStars(p + 0.5, t) * (0.5 + 0.5 * uRich);
+
+  // a click sends a ring of light outward
+  float rt = t - uRip.z;
+  float rl = length((uv - uRip.xy) * vec2(uAspect, 1.0));
+  float front = rl - rt * 0.42;
+  col += vec3(0.5, 0.6, 1.0) * exp(-front * front * 900.0) * exp(-rt * 1.8) * step(0.0, rt) * 0.22;
+
+  col *= uIn;
   gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -163,20 +194,11 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthWrite: false, toneMapped: false,
     uniforms: {
-      uTime: { value: 0 }, uAspect: { value: 1 }, uPhoto: { value: null }, uPhotoMix: { value: 1 },
-      uHasPhoto: { value: 0 }, uPA: { value: 1 }, uPar: { value: new THREE.Vector2() },
+      uTime: { value: 0 }, uAspect: { value: 1 }, uRich: { value: 1 }, uIn: { value: 0 }, uPar: { value: new THREE.Vector2() },
       uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uMouseOn: { value: 0 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -100) },
     },
   });
-  new THREE.TextureLoader().load('assets/space/hubble-ultra-deep-field.jpg', (tex) => {
-    tex.minFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
-    skyMat.uniforms.uPhoto.value = tex;
-    skyMat.uniforms.uPA.value = tex.image.width / tex.image.height;
-    skyMat.uniforms.uHasPhoto.value = 1;
-    photoIn = 0;
-  });
-  let photoIn = 1;
+  let skyIn = 0;
   const SKY_DIST = 600;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), skyMat);
   sky.position.z = -SKY_DIST;
@@ -227,10 +249,8 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
           vec4 cp = projectionMatrix * mv;
           vec2 ndc = cp.xy / cp.w;
           vec2 d = (ndc - uMouse) * vec2(uAspect, 1.0);
-          float l = length(d) + 1e-4;
+          float l = length(d);
           float near = exp(-l * l * 18.0) * uOn;
-          ndc += d / l * near * 0.07 / vec2(uAspect, 1.0);   // stars part around the pointer
-          cp.xy = ndc * cp.w;
           gl_Position = cp;
           float tw = 0.65 + 0.35 * sin(uTime * (0.8 + aSeed * 2.4) + aSeed * 60.0);
           gl_PointSize = (0.7 + aSeed * 0.9) * uScale / -mv.z * (1.0 + near * 1.6);
@@ -264,7 +284,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   });
   const matGlass = glass({ color: 0xdfe8ff, attenuationColor: new THREE.Color(0x8fa8ff), attenuationDistance: 2.6,
     emissive: new THREE.Color(0x24397a), emissiveIntensity: 0.6, iridescence: 0.45, iridescenceIOR: 1.3, iridescenceThicknessRange: [200, 500] });
-  // Award glass: lower transmission so the red holds over the photo and the nebula.
+  // Award glass: lower transmission so the red holds over the nebula.
   const matRed = glass({ color: RED, transmission: 0.35, roughness: 0.12, attenuationColor: new THREE.Color(RED), attenuationDistance: 0.5, thickness: 1.8 });
   const matHome = glass({ color: 0xffd6e0, emissive: new THREE.Color(0x6a2438), emissiveIntensity: 0.7, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 620], thickness: 2.4,
     attenuationColor: new THREE.Color(0xf6c7d3), attenuationDistance: 4 });
@@ -706,12 +726,13 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     const time = clock.elapsedTime;
     if (!reducedMotion) skyMat.uniforms.uTime.value += dt;
 
-    // the photo fades in once loaded, then thins out as you scroll into the web
-    photoIn = Math.min(1, photoIn + dt / 1.6);
+    // space fades in on load, then thins out as you scroll into the web
+    skyIn = reducedMotion ? 1 : Math.min(1, skyIn + dt / 1.6);
     // one continuous fade from the name, through the welcome, down to a third
     const photoGoal = S.name === 'intro' ? 1 - 0.3 * easeInOutCubic(S.p) : S.name === 'welcome' ? 0.7 - 0.36 * easeInOutCubic(S.p) : 0.34;
     photoMix += (photoGoal - photoMix) * (reducedMotion ? 1 : 0.08);
-    skyMat.uniforms.uPhotoMix.value = photoMix * easeOutCubic(photoIn);
+    skyMat.uniforms.uRich.value = photoMix;
+    skyMat.uniforms.uIn.value = easeOutCubic(skyIn);
     par.lerp(parGoal, reducedMotion ? 0 : 0.04);
     skyMat.uniforms.uPar.value.copy(par);
     mouse.lerp(mouseGoal, reducedMotion ? 1 : 0.12);
@@ -744,8 +765,8 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       if (reducedMotion) { n.rp.lerp(n.tgt, k); n.sc = n.ts; }
       else if (n.drag) { n.rp.copy(n.drag); n.rv.set(0, 0, 0); n.sc += (n.ts - n.sc) * 0.2; }
       else {
-        // an under-damped spring: elastic on the thread and timeline, a softer settle elsewhere
-        const K = anchored ? 150 : 95, C = anchored ? 9 : 12.5;
+        // a spring: nearly critically damped on the thread and timeline (a soft give, no wobble), a little looser in the web
+        const K = anchored ? 130 : 95, C = anchored ? 20 : 12.5;
         n.rv.addScaledVector(goal.subVectors(n.tgt, n.rp), K * dt).multiplyScalar(Math.max(0, 1 - C * dt));
         n.rp.addScaledVector(n.rv, dt);
         n.sv = (n.sv + (n.ts - n.sc) * K * 1.3 * dt) * Math.max(0, 1 - C * dt);
@@ -834,7 +855,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       ends.forEach((e, i) => {
         if (!e.on || reducedMotion) { e.p.copy(endGoals[i]); e.v.set(0, 0, 0); e.on = S.name === 'thread'; }
         else {
-          e.v.addScaledVector(endGoals[i].sub(e.p), 120 * dt).multiplyScalar(Math.max(0, 1 - 8 * dt));
+          e.v.addScaledVector(endGoals[i].sub(e.p), 110 * dt).multiplyScalar(Math.max(0, 1 - 19 * dt));
           e.p.addScaledVector(e.v, dt);
         }
         if (S.name !== 'thread') e.on = false;
