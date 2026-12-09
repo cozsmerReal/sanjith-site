@@ -89,12 +89,11 @@ svg { display: block; }
 .frame {
   position: fixed; inset: 0 0 auto 0; z-index: 30;
   height: var(--frame-h);
-  display: grid; grid-template-columns: var(--frame-h) 1fr;
+  display: grid; grid-template-columns: auto 1fr;
   color: var(--text);
 }
 .frame > * { display: flex; align-items: center; }
-.frame-mark { justify-content: center; }
-.frame-mark svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; stroke-width: 1; }
+.frame-mark { padding-left: var(--gutter); padding-right: clamp(14px, 2.4vw, 28px); font: 200 1.375rem/1 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase; text-decoration: none; }
 .frame-nav { gap: clamp(14px, 2.4vw, 34px); padding-inline: clamp(14px, 2.4vw, 28px); }
 .frame-nav a { font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; text-decoration: none; padding: 8px 0; position: relative; }
 .frame-nav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform 0.5s var(--ease-out); }
@@ -102,9 +101,11 @@ svg { display: block; }
 .frame-nav a { color: var(--text-2); transition: color 0.4s var(--ease-out); }
 .frame-nav a[aria-current], .frame-nav a:hover { color: var(--text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-body.is-scrolled .frame { background: linear-gradient(rgb(3 5 13 / 0.6), transparent); }
+/* a shade, never a bar: it deepens slowly as you scroll and fades to nothing below the nav */
+.frame::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; background: linear-gradient(rgb(3 5 13 / 0.72), rgb(3 5 13 / 0.38) 55%, transparent); opacity: var(--bar, 0); }
 @media (max-width: 720px) {
-  .frame-nav { overflow-x: auto; scrollbar-width: none; gap: 18px; padding-right: 36px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .frame-mark { font-size: 1.05rem; padding-right: 12px; }
+  .frame-nav { overflow-x: auto; scrollbar-width: none; gap: 14px; padding-left: 4px; padding-right: 36px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .frame-nav a { white-space: nowrap; }
 }
 
@@ -150,7 +151,7 @@ body.intro-name .hero-name { animation: ignite 1.6s cubic-bezier(0.2, 0.7, 0.2, 
 }
 
 /* ---------- 01 · the name: scrolling flies you through it ---------- */
-.hero { position: relative; height: 230vh; }
+.hero { position: relative; height: 150vh; }
 .hero-stage { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 520px; display: grid; place-items: center; overflow: hidden; }
 .hero-name {
   font: 200 clamp(5.5rem, 19vw, 22rem)/0.8 var(--f-display); letter-spacing: -0.03em; text-transform: uppercase; white-space: nowrap;
@@ -166,7 +167,7 @@ body.is-intro .hero-foot { opacity: 0; }
 .hero-meta { font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; color: var(--text-2); }
 
 /* ---------- 02 · welcome: the photo thins out behind one line ---------- */
-.welcome { height: 230vh; }
+.welcome { height: 165vh; }
 .welcome-stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; place-items: center; padding-inline: var(--gutter); text-align: center; }
 .welcome-line {
   max-width: 14ch; font: 300 clamp(2.6rem, 6vw, 6rem)/1.02 var(--f-display); letter-spacing: -0.03em; text-wrap: balance;
@@ -180,13 +181,6 @@ body.is-intro .hero-foot { opacity: 0; }
 .web { position: relative; height: 270vh; }
 .anchor { position: absolute; left: 0; top: calc(100% - 100vh); width: 1px; height: 1px; }
 .web-stage { position: sticky; top: 0; height: 100vh; height: 100svh; }
-.web-line { position: absolute; left: var(--gutter); top: calc(var(--frame-h) + clamp(18px, 3vh, 32px)); max-width: 34ch; text-wrap: balance; font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.45; opacity: clamp(0, var(--p, 0) * 6 - 0.3, 1); }
-.web-line em { font-style: normal; color: var(--text-2); }
-.hero-hint { position: absolute; right: var(--gutter); top: calc(var(--frame-h) + clamp(18px, 3vh, 32px)); display: flex; align-items: center; gap: 10px; font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; color: var(--text-2); opacity: clamp(0, var(--p, 0) * 3 - 1.4, 1); }
-.hint-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; position: relative; }
-.hint-dot::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--text); animation: orbit 3.2s linear infinite; }
-@keyframes orbit { from { transform: rotate(0) translateX(7px); } to { transform: rotate(360deg) translateX(7px); } }
-.hero-hint.is-gone { visibility: hidden; }
 .no-webgl .stage-canvas { display: none; }
 
 /* ---------- 03 · timeline: planets born one by one ---------- */
@@ -247,8 +241,9 @@ body.is-intro .hero-foot { opacity: 0; }
 .idx-list { margin-top: 22px; width: min(52rem, 54vw); }
 .idx-word { display: inline-flex; align-items: flex-start; gap: 0.12em; border: 0; background: none; padding: 0.02em 0; cursor: pointer; text-align: left; font: 300 clamp(2.4rem, 5vw, 5.4rem)/1 var(--f-display); letter-spacing: -0.03em; color: var(--text); transition: color 0.45s var(--ease-out), transform 0.6s var(--ease-out); }
 .idx-word sup { font: var(--label); letter-spacing: var(--label-ls); color: var(--text-2); margin-top: 0.7em; }
-.idx-list.has-focus .idx-word { color: rgb(243 245 250 / 0.4); }
-.idx-list li.is-on .idx-word { color: var(--text); transform: translateX(0.12em); }
+.idx-word { color: rgb(243 245 250 / 0.5); }
+.idx-word:hover, .idx-word:focus-visible, .idx-list li.is-on .idx-word { color: var(--text); }
+.idx-list li.is-on .idx-word { transform: translateX(0.12em); }
 .idx-items { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.55s var(--ease-out); }
 .idx-items > ul { overflow: hidden; display: flex; flex-wrap: wrap; gap: 4px 22px; }
 .idx-list li.is-on .idx-items { grid-template-rows: 1fr; }
@@ -256,15 +251,13 @@ body.is-intro .hero-foot { opacity: 0; }
 .idx-items button { border: 0; background: none; cursor: pointer; padding: 6px 0; font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; color: var(--text); text-decoration: underline 1px transparent; text-underline-offset: 0.4em; transition: text-decoration-color 0.3s, color 0.3s; }
 .idx-items button.is-award { color: var(--red-text); }
 .idx-items button:hover { text-decoration-color: currentColor; }
-.idx-note { margin-top: 32px; max-width: 34ch; font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; line-height: 1.6; color: var(--text-2); }
 
 /* ---------- 05 · contact ---------- */
 .close { min-height: 100vh; min-height: 100svh; padding: clamp(110px, 18vh, 200px) var(--gutter) 28px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
 .close::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 35%, rgb(3 5 13 / 0.85) 82%); }
 .close > * { position: relative; }
 .close-big { font: 200 clamp(4.4rem, 14vw, 15rem)/0.86 var(--f-display); letter-spacing: -0.045em; }
-.close-row { margin-top: clamp(36px, 5vw, 70px); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 32px; }
-.close-text { max-width: 36ch; font-size: clamp(1.15rem, 1.6vw, 1.4rem); line-height: 1.45; color: var(--text-2); }
+.close-row { margin-top: clamp(36px, 5vw, 70px); display: flex; flex-wrap: wrap; align-items: end; gap: 32px; }
 .close-links { display: flex; flex-wrap: wrap; gap: 8px 40px; }
 .close-links a { display: inline-flex; align-items: baseline; gap: 12px; text-decoration: underline 1px transparent; text-underline-offset: 0.18em; font: 300 clamp(1.8rem, 2.6vw, 2.2rem)/1 var(--f-display); letter-spacing: -0.02em; transition: text-decoration-color 0.4s var(--ease-out); }
 .close-links a:hover { text-decoration-color: currentColor; }
@@ -328,8 +321,6 @@ body.is-intro .hero-foot { opacity: 0; }
 }
 @media (max-width: 720px) {
   .hero-name { font-size: 27vw; }
-  .web-line { font-size: 0.95rem; max-width: 30ch; }
-  .hero-hint { display: none; }
   .panel { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); right: 12px; left: 12px; width: auto; max-height: 62%; transform-origin: 50% 100%; }
   .panel-photo { display: none; }
 }

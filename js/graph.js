@@ -21,6 +21,9 @@ uniform float uPhotoMix;
 uniform float uHasPhoto;
 uniform float uPA;
 uniform vec2 uPar;
+uniform vec2 uMouse;   // pointer in uv
+uniform float uMouseOn;
+uniform vec3 uRip;     // shockwave: uv x, uv y, start time
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }
 float noise(vec2 p){
@@ -44,6 +47,17 @@ float stars(vec2 p, float scale, float t){
 
 void main(){
   vec2 uv = vUv;
+  // the pointer is a small mass: space bends around it, and a click sends a ripple through it
+  vec2 m = vec2(uMouse.x * uAspect, uMouse.y);
+  vec2 dm = vec2(uv.x * uAspect, uv.y) - m;
+  float dl = length(dm) + 1e-4;
+  vec2 bend = -dm / dl * min(uMouseOn * 0.0042 / (dl * dl + 0.003), 0.085);
+  float rt = uTime - uRip.z;
+  vec2 dr = vec2(uv.x * uAspect, uv.y) - vec2(uRip.x * uAspect, uRip.y);
+  float rl = length(dr) + 1e-4;
+  float front = rl - rt * 0.5;
+  bend += dr / rl * sin(front * 42.0) * exp(-abs(front) * 16.0) * exp(-rt * 1.2) * step(0.0, rt) * 0.035;
+  uv += bend / vec2(uAspect, 1.0);
   vec2 p = vec2(uv.x * uAspect, uv.y);
   vec3 col = mix(vec3(0.012, 0.016, 0.045), vec3(0.03, 0.05, 0.12), uv.y);
 
@@ -71,6 +85,8 @@ void main(){
 
   vec3 st = vec3(0.85, 0.9, 1.0) * stars(p, 70.0, uTime) + vec3(0.7, 0.8, 1.0) * stars(p + 13.0, 140.0, uTime * 1.3) * 0.7;
   col += st * (1.0 - 0.55 * uPhotoMix);
+  // a faint Einstein ring where the light bends
+  col += vec3(0.55, 0.65, 1.0) * uMouseOn * 0.09 * exp(-pow((dl - 0.06) * 60.0, 2.0));
   gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -149,6 +165,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     uniforms: {
       uTime: { value: 0 }, uAspect: { value: 1 }, uPhoto: { value: null }, uPhotoMix: { value: 1 },
       uHasPhoto: { value: 0 }, uPA: { value: 1 }, uPar: { value: new THREE.Vector2() },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uMouseOn: { value: 0 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -100) },
     },
   });
   new THREE.TextureLoader().load('assets/space/hubble-ultra-deep-field.jpg', (tex) => {
@@ -167,9 +184,18 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   camera.add(sky);
   const par = new THREE.Vector2();
   const parGoal = new THREE.Vector2();
-  window.addEventListener('pointermove', (e) => parGoal.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight * 2 - 1)), { passive: true });
+  const mouse = new THREE.Vector2(0.5, 0.5), mouseGoal = new THREE.Vector2(0.5, 0.5);
+  let mouseOn = 0, mouseOnGoal = 0;
+  window.addEventListener('pointermove', (e) => {
+    parGoal.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight * 2 - 1));
+    mouseGoal.set(e.clientX / window.innerWidth, 1 - e.clientY / window.innerHeight);
+    if (e.pointerType === 'mouse') mouseOnGoal = 1;
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { mouseOnGoal = 0; });
+  const ripple = (x, y) => { if (!reducedMotion) skyMat.uniforms.uRip.value.set(x / window.innerWidth, 1 - y / window.innerHeight, skyMat.uniforms.uTime.value); };
 
-  // ---------- a real 3D star field: it parallaxes when you orbit ----------
+  // ---------- a real 3D star field: it parallaxes when you orbit and parts around the pointer ----------
+  let starMat;
   {
     const N = 2200;
     const pos = new Float32Array(N * 3);
@@ -183,10 +209,40 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       c.setHSL(0.6 + (Math.random() - 0.5) * 0.12, 0.6, 0.75 + Math.random() * 0.25);
       col.set([c.r, c.g, c.b], i * 3);
     }
+    const seed = new Float32Array(N);
+    for (let i = 0; i < N; i++) seed[i] = Math.random();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const starMat = new THREE.PointsMaterial({ size: 0.9, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false });
+    g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    starMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+      uniforms: { uMouse: { value: new THREE.Vector2() }, uOn: { value: 0 }, uAspect: { value: 1 }, uScale: { value: 400 }, uTime: { value: 0 } },
+      vertexShader: `
+        attribute vec3 aColor; attribute float aSeed;
+        uniform vec2 uMouse; uniform float uOn, uAspect, uScale, uTime;
+        varying vec3 vC; varying float vA;
+        void main(){
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vec4 cp = projectionMatrix * mv;
+          vec2 ndc = cp.xy / cp.w;
+          vec2 d = (ndc - uMouse) * vec2(uAspect, 1.0);
+          float l = length(d) + 1e-4;
+          float near = exp(-l * l * 18.0) * uOn;
+          ndc += d / l * near * 0.07 / vec2(uAspect, 1.0);   // stars part around the pointer
+          cp.xy = ndc * cp.w;
+          gl_Position = cp;
+          float tw = 0.65 + 0.35 * sin(uTime * (0.8 + aSeed * 2.4) + aSeed * 60.0);
+          gl_PointSize = (0.7 + aSeed * 0.9) * uScale / -mv.z * (1.0 + near * 1.6);
+          vC = aColor; vA = 0.85 * tw + near * 0.6;
+        }`,
+      fragmentShader: `
+        varying vec3 vC; varying float vA;
+        void main(){
+          float r = length(gl_PointCoord - 0.5);
+          gl_FragColor = vec4(vC, vA * smoothstep(0.5, 0.1, r));
+        }`,
+    });
     scene.add(new THREE.Points(g, starMat));
   }
 
@@ -237,6 +293,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     n.vel = new THREE.Vector3();
     n.tgt = new THREE.Vector3();
     n.rp = new THREE.Vector3();
+    n.rv = new THREE.Vector3(); n.sv = 0; n.drag = null;
     n.born = 0.1;
     n.dim = 0; n.sc = 0; n.ts = 0; n.flash = 0; n.wasOn = false; n.hit = false;
     scene.add(group);
@@ -268,7 +325,23 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
 
   // the thread: one line through every dated planet, in the order it happened
   const threadGeo = new THREE.BufferGeometry();
-  threadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((tlCount + 2) * 3), 3));
+  const SEGS = 360;
+  threadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEGS + 1) * 3), 3));
+  // control points: the two loose ends plus one per dated planet; the ends ride on springs of their own
+  const ctrl = Array.from({ length: tlCount + 2 }, () => new THREE.Vector3());
+  const ends = [{ p: new THREE.Vector3(), v: new THREE.Vector3(), on: false }, { p: new THREE.Vector3(), v: new THREE.Vector3(), on: false }];
+  // a smooth Catmull-Rom curve through the control points, so the thread bends instead of kinking
+  function curveInto(pts, attr) {
+    const n = pts.length - 1;
+    for (let i = 0; i <= SEGS; i++) {
+      const u = (i / SEGS) * n;
+      const k = Math.min(n - 1, Math.floor(u)), t = u - k, t2 = t * t, t3 = t2 * t;
+      const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(n, k + 2)];
+      const f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+      attr.setXYZ(i, f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y), f(p0.z, p1.z, p2.z, p3.z));
+    }
+    attr.needsUpdate = true;
+  }
   const thread = new THREE.Line(threadGeo, new THREE.LineBasicMaterial({ color: 0xeef2ff, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
   thread.renderOrder = 5;
   thread.frustumCulled = false;
@@ -364,7 +437,9 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       e.a.vel.x += dx * f; e.a.vel.y += dy * f; e.a.vel.z += dz * f;
       e.b.vel.x -= dx * f; e.b.vel.y -= dy * f; e.b.vel.z -= dz * f;
     }
+    const ps = portrait() ? 0.66 : 1;
     for (const nd of nodes) {
+      if (nd.drag) { nd.pos.copy(nd.drag).divideScalar(ps); nd.vel.set(0, 0, 0); continue; }
       if (nd.kind === 'home') { nd.vel.set(0, 0, 0); continue; }
       nd.vel.addScaledVector(nd.pos, -0.03 * alpha);
       nd.vel.y -= nd.pos.y * 0.04 * alpha;
@@ -494,7 +569,38 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     return hit ? hit.object.userData.node : null;
   }
 
+  // grab a planet and pull it: its links stretch, the rest of the web follows, and it all settles when you let go
+  let grab = null;
+  const grabPlane = new THREE.Plane(), grabHit = new THREE.Vector3(), camDir = new THREE.Vector3();
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (locked() || ev.button !== 0 || ev.pointerType === 'touch') return;
+    const n = pick(ev);
+    if (!n || n.kind === 'home') return;
+    grab = n;
+    controls.enabled = false;
+    camera.getWorldDirection(camDir);
+    grabPlane.setFromNormalAndCoplanarPoint(camDir, n.rp);
+    n.drag = n.rp.clone();
+    try { canvas.setPointerCapture(ev.pointerId); } catch {}
+    canvas.style.cursor = 'grabbing';
+  }, { capture: true });
+  const release = () => {
+    if (!grab) return;
+    grab.drag = null; grab = null;
+    alpha = Math.max(alpha, 0.25);
+    canvas.style.cursor = 'grab';
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('pointermove', (ev) => {
+    if (grab) {
+      const r = canvas.getBoundingClientRect();
+      pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(pointer, camera);
+      if (ray.ray.intersectPlane(grabPlane, grabHit)) grab.drag.copy(grabHit);
+      alpha = Math.max(alpha, 0.3);
+      return;
+    }
     if (ev.pointerType === 'touch' || locked()) { if (hovered) hovered = null; canvas.style.cursor = ''; return; }
     const n = pick(ev);
     if (n !== hovered) { hovered = n; canvas.style.cursor = n ? 'pointer' : 'grab'; }
@@ -502,11 +608,13 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   canvas.addEventListener('pointerleave', () => { hovered = null; });
   canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; });
   canvas.addEventListener('pointerup', (ev) => {
-    if (!downAt || locked()) { downAt = null; return; }
+    if (!downAt) return;
     const moved = Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]);
     downAt = null;
     if (moved > 6) return;
-    const n = pick(ev);
+    const n = locked() ? null : pick(ev);
+    if (!n) ripple(ev.clientX, ev.clientY);
+    if (locked()) return;
     if (n && n.kind === 'hub') api.focusCategory(catFocus === n.cat ? null : n.cat);
     else if (n) api.select(n.id);
     else if (selected) api.select(null);
@@ -523,6 +631,8 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     const vh = 2 * SKY_DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     sky.scale.set(vh * camera.aspect, vh, 1);
     skyMat.uniforms.uAspect.value = camera.aspect;
+    starMat.uniforms.uAspect.value = camera.aspect;
+    starMat.uniforms.uScale.value = renderer.domElement.height / 2;
   }
   new ResizeObserver(resize).observe(canvas);
 
@@ -538,6 +648,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   const rects = [];
   const discs = [];
   let stageT = 0;
+  let headS = 0;
   let photoMix = 1;
 
   function sceneCamera(w) {
@@ -603,6 +714,13 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     skyMat.uniforms.uPhotoMix.value = photoMix * easeOutCubic(photoIn);
     par.lerp(parGoal, reducedMotion ? 0 : 0.04);
     skyMat.uniforms.uPar.value.copy(par);
+    mouse.lerp(mouseGoal, reducedMotion ? 1 : 0.12);
+    mouseOn += ((reducedMotion ? 0 : mouseOnGoal) - mouseOn) * 0.05;
+    skyMat.uniforms.uMouse.value.copy(mouse);
+    skyMat.uniforms.uMouseOn.value = mouseOn;
+    starMat.uniforms.uMouse.value.set(mouse.x * 2 - 1, mouse.y * 2 - 1);
+    starMat.uniforms.uOn.value = mouseOn;
+    starMat.uniforms.uTime.value = skyMat.uniforms.uTime.value;
 
     tick();
     layoutAnchors();
@@ -623,8 +741,16 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
 
     for (const n of nodes) {
       const grow = reducedMotion ? 1 : easeOutExpo(clamp01((t - n.born) / 1.1));
-      n.rp.lerp(n.tgt, k);
-      n.sc += (n.ts - n.sc) * (reducedMotion ? 1 : anchored ? 0.12 : 0.16);
+      if (reducedMotion) { n.rp.lerp(n.tgt, k); n.sc = n.ts; }
+      else if (n.drag) { n.rp.copy(n.drag); n.rv.set(0, 0, 0); n.sc += (n.ts - n.sc) * 0.2; }
+      else {
+        // an under-damped spring: elastic on the thread and timeline, a softer settle elsewhere
+        const K = anchored ? 150 : 95, C = anchored ? 9 : 12.5;
+        n.rv.addScaledVector(goal.subVectors(n.tgt, n.rp), K * dt).multiplyScalar(Math.max(0, 1 - C * dt));
+        n.rp.addScaledVector(n.rv, dt);
+        n.sv = (n.sv + (n.ts - n.sc) * K * 1.3 * dt) * Math.max(0, 1 - C * dt);
+        n.sc += n.sv * dt;
+      }
       n.flash *= 0.94;
       const isLit = !lit || lit.has(n.id);
       n.dim += ((isLit ? 0 : 1) - n.dim) * 0.12;
@@ -695,19 +821,27 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       e.line.visible = e.line.material.opacity > 0.004;
     }
 
-    // the thread: stitched through the planets in date order, then pulled taut into the timeline's line
+    // the thread: stitched through the planets in date order, then pulled taut into the timeline's line.
+    // The planets and both loose ends are on springs, so it stretches, overshoots and settles like elastic.
     {
       const draw = threadDraw(), pull = threadPull();
-      const tp = thread.geometry.attributes.position;
-      const headF = draw * (tlCount - 1);
+      headS += ((draw * (tlCount - 1)) - headS) * (reducedMotion ? 1 : Math.min(1, dt * 9));
+      const headF = headS;
       const hi = Math.min(tlCount - 2, Math.floor(headF));
       const head = tmp.copy(timeline[hi].rp).lerp(timeline[hi + 1].rp, headF - hi);
-      timeline.forEach((n, i) => { const q = i <= headF ? n.rp : head; tp.setXYZ(i + 1, q.x, q.y, q.z); });
-      goal.copy(timeline[0].rp).lerp(lineA, pull);
-      tp.setXYZ(0, goal.x, goal.y, goal.z);
-      goal.copy(draw >= 1 ? timeline[tlCount - 1].rp : head).lerp(lineB, pull);
-      tp.setXYZ(tlCount + 1, goal.x, goal.y, goal.z);
-      tp.needsUpdate = true;
+      timeline.forEach((n, i) => ctrl[i + 1].copy(i <= headF ? n.rp : head));
+      const endGoals = [goal.copy(timeline[0].rp).lerp(lineA, pull).clone(), (draw >= 1 ? timeline[tlCount - 1].rp : head).clone().lerp(lineB, pull)];
+      ends.forEach((e, i) => {
+        if (!e.on || reducedMotion) { e.p.copy(endGoals[i]); e.v.set(0, 0, 0); e.on = S.name === 'thread'; }
+        else {
+          e.v.addScaledVector(endGoals[i].sub(e.p), 120 * dt).multiplyScalar(Math.max(0, 1 - 8 * dt));
+          e.p.addScaledVector(e.v, dt);
+        }
+        if (S.name !== 'thread') e.on = false;
+      });
+      ctrl[0].copy(ends[0].p);
+      ctrl[tlCount + 1].copy(ends[1].p);
+      curveInto(ctrl, thread.geometry.attributes.position);
       const target = S.name === 'thread' && draw > 0 ? 0.9 * (1 - clamp01((S.p - TH.fadeFrom) / (1 - TH.fadeFrom))) : 0;
       thread.material.opacity += (target - thread.material.opacity) * (S.name === 'thread' ? 0.3 : 0.15);
       thread.visible = thread.material.opacity > 0.004;
@@ -734,7 +868,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     }
 
     const cam = sceneCamera(w);
-    controls.enabled = !anchored;
+    controls.enabled = !anchored && !grab;
     controls.autoRotate = !selected && !reducedMotion && cam.spin > 0;
     controls.autoRotateSpeed = cam.spin;
     if (selected) {

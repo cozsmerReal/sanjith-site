@@ -103,8 +103,10 @@ const idxRows = [];
 let idxOn = null;
 function setIndexFocus(cat) {
   idxOn = cat;
-  idxRows.forEach((li) => li.classList.toggle('is-on', li.dataset.cat === cat));
-  idxList.classList.toggle('has-focus', !!cat);
+  idxRows.forEach((li) => {
+    li.classList.toggle('is-on', li.dataset.cat === cat);
+    li.firstChild.setAttribute('aria-expanded', String(li.dataset.cat === cat));
+  });
   if (graph) graph.focusCategory(cat);
 }
 for (const cat of usedCats) {
@@ -133,14 +135,11 @@ for (const cat of usedCats) {
   }
   sub.appendChild(inner);
   li.append(word, sub);
-  const open = () => { setIndexFocus(cat); idxRows.forEach((r) => r.firstChild.setAttribute('aria-expanded', String(r === li))); };
-  word.addEventListener('click', () => (idxOn === cat ? setIndexFocus(null) : open()));
-  word.addEventListener('focus', open);
-  if (window.matchMedia('(hover: hover)').matches) li.addEventListener('pointerenter', open);
+  // hover only brightens the word (CSS); a click opens it, and it stays open until you click again
+  word.addEventListener('click', () => setIndexFocus(idxOn === cat ? null : cat));
   idxList.appendChild(li);
   idxRows.push(li);
 }
-idxList.addEventListener('pointerleave', () => { if (window.matchMedia('(hover: hover)').matches) setIndexFocus(null); });
 
 /* ---------- detail panel ---------- */
 const panel = $('#panel');
@@ -198,7 +197,7 @@ const stickyProgress = (el) => {
   return span > 0 ? clamp01(-r.top / span) : 0;
 };
 const textFor = {
-  web: () => [$('.web-line'), $('#hint')],
+  web: () => [],
   thread: () => [threadLine],
   timeline: () => [cards[activeCard], tlLine],
   index: () => [idxList],
@@ -240,7 +239,8 @@ function update() {
     navLinks.forEach((a) => { if (a.getAttribute('href') === NAV_FOR[active.id]) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
     if (active.name !== 'index' && idxOn) setIndexFocus(null);
   }
-  document.body.classList.toggle('is-scrolled', window.scrollY > 40);
+  // the bar's shade comes in gradually over the first stretch of scrolling
+  document.body.style.setProperty('--bar', clamp01(window.scrollY / (vh * 0.8)).toFixed(3));
 }
 let queued = false;
 const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; update(); }); };
@@ -252,12 +252,10 @@ update();
 function hasWebGL() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
-const hint = $('#hint');
 if (hasWebGL()) {
   import('./graph.js').then(({ initGraph }) => {
     graph = initGraph({ canvas: $('#graph'), labelLayer: $('#labels'), reducedMotion: reduced, onSelect: openPanel });
     document.documentElement.classList.add('has-beads');
-    $('#graph').addEventListener('pointerdown', () => hint.classList.add('is-gone'), { once: true });
     if (idxOn) graph.focusCategory(idxOn);
     // Shareable links: #node-<id> opens that achievement, e.g. #node-fll23
     const openFromHash = () => {
