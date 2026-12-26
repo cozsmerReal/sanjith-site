@@ -1,16 +1,16 @@
-import { categories, items } from './data.js';
+import { categories, items, social, photosReady } from './data.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, el = document) => el.querySelector(s);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 let graph = null;
 
-/* ---------- photos: the frame stays hidden until the image actually exists ---------- */
+/* ---------- photos: only the ones listed in photosReady are requested ---------- */
 function photoFigure(item, cls = '') {
   const fig = document.createElement('figure');
   fig.className = `photo ${cls}`.trim();
   fig.hidden = true;
-  if (item.photo) {
+  if (photosReady.includes(item.photo)) {
     const img = new Image();
     img.alt = item.title;
     img.decoding = 'async';
@@ -27,7 +27,7 @@ timelineEl.style.setProperty('--n', T.length);
 const cards = [];
 const ticks = [];
 // where each moment sits along the progress line (matches scrollToTimeline)
-const tickAt = (i) => clamp01((i + 0.6 - 0.3) / T.length);
+const tickAt = (i) => clamp01((i + 0.3) / T.length);
 T.forEach((it, i) => {
   const school = it.kind === 'school';
   const li = document.createElement('li');
@@ -54,7 +54,7 @@ T.forEach((it, i) => {
   text.className = 'tl-text';
   text.textContent = it.text;
   li.append(year, h3, meta, text);
-  if (!school && it.photo) li.append(photoFigure(it, 'tl-photo'));
+  if (photosReady.includes(it.photo)) li.append(photoFigure(it, 'tl-photo'));
   $('#tlCards').appendChild(li);
   cards.push(li);
 
@@ -70,12 +70,12 @@ T.forEach((it, i) => {
   ticks.push(b);
 });
 // The timeline section starts with the thread (THREAD_VH of scroll), then one stretch per moment: tp = p * N + 0.3
-const THREAD_VH = 2.6;
+let THREAD_VH = 2.6;
 function scrollToTimeline(i) {
   const top = timelineEl.getBoundingClientRect().top + window.scrollY;
   const threadPx = THREAD_VH * window.innerHeight;
   const span = timelineEl.offsetHeight - window.innerHeight - threadPx;
-  const p = clamp01((i + 0.6 - 0.3) / T.length);
+  const p = tickAt(i);
   window.scrollTo({ top: top + threadPx + p * span + 2, behavior: reduced ? 'auto' : 'smooth' });
 }
 let activeCard = -1;
@@ -87,7 +87,6 @@ function setActiveCard(i) {
   cards.forEach((c, k) => {
     c.classList.toggle('is-active', k === i);
     c.classList.toggle('is-past', k < i);
-    c.setAttribute('aria-hidden', String(k !== i));
   });
   ticks.forEach((b, k) => {
     b.classList.toggle('is-done', k <= i);
@@ -106,6 +105,7 @@ function setIndexFocus(cat) {
   idxRows.forEach((li) => {
     li.classList.toggle('is-on', li.dataset.cat === cat);
     li.firstChild.setAttribute('aria-expanded', String(li.dataset.cat === cat));
+    li.lastChild.inert = li.dataset.cat !== cat;
   });
   if (graph) graph.focusCategory(cat);
 }
@@ -122,6 +122,7 @@ for (const cat of usedCats) {
   word.lastChild.textContent = String(members.length).padStart(2, '0');
   const sub = document.createElement('div');
   sub.className = 'idx-items';
+  sub.inert = true; // closed rows stay out of the tab order
   const inner = document.createElement('ul');
   for (const m of members) {
     const mi = document.createElement('li');
@@ -129,7 +130,7 @@ for (const cat of usedCats) {
     mb.type = 'button';
     mb.textContent = m.title + (m.when ? ` · ${String(m.when).replace(' · now', '')}` : '');
     if (m.award) mb.classList.add('is-award');
-    mb.addEventListener('click', () => graph && graph.select(m.id));
+    mb.addEventListener('click', () => select(m.id));
     mi.appendChild(mb);
     inner.appendChild(mi);
   }
@@ -143,6 +144,11 @@ for (const cat of usedCats) {
 
 /* ---------- detail panel ---------- */
 const panel = $('#panel');
+// without the 3D scene the panel still opens, straight from the data
+function select(id) {
+  if (graph) graph.select(id);
+  else openPanel(id ? { ...items.find((i) => i.id === id), links: [] } : null);
+}
 function openPanel(n) {
   if (!n) { panel.hidden = true; if (location.hash.startsWith('#node-')) history.replaceState(null, '', location.pathname); return; }
   history.replaceState(null, '', `#node-${n.id}`);
@@ -170,11 +176,12 @@ function openPanel(n) {
     li.appendChild(b);
     ul.appendChild(li);
   }
+  $('.panel-links').hidden = !ul.children.length;
   panel.hidden = false;
   panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = '';
 }
-$('#panelClose').addEventListener('click', () => graph && graph.select(null));
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden && graph) graph.select(null); });
+$('#panelClose').addEventListener('click', () => select(null));
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) select(null); });
 
 /* ---------- scenes: scroll position decides what the 3D web is doing ---------- */
 const SCENES = [
@@ -252,6 +259,16 @@ update();
 function hasWebGL() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
+// no 3D available: skip the stretches of scroll that only exist for it
+function flat() {
+  graph = null;
+  THREAD_VH = 0.01;
+  document.documentElement.classList.remove('has-beads');
+  document.documentElement.classList.add('no-webgl');
+  update();
+  const m = location.hash.match(/^#node-([\w-]+)$/);
+  if (m && items.some((i) => i.id === m[1])) select(m[1]);
+}
 if (hasWebGL()) {
   import('./graph.js').then(({ initGraph }) => {
     graph = initGraph({ canvas: $('#graph'), labelLayer: $('#labels'), reducedMotion: reduced, onSelect: openPanel });
@@ -271,10 +288,8 @@ if (hasWebGL()) {
     window.addEventListener('hashchange', openFromHash);
     openFromHash();
     update();
-  }).catch((err) => { console.error(err); document.documentElement.classList.add('no-webgl'); });
-} else {
-  document.documentElement.classList.add('no-webgl');
-}
+  }).catch((err) => { console.error(err); flat(); });
+} else flat();
 
 /* ---------- intro: the name is lit from the first frame, then space fades in behind it ---------- */
 if (document.body.classList.contains('is-intro')) {
@@ -309,5 +324,14 @@ if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
   })();
 }
 
-/* ---------- placeholder links ---------- */
-document.querySelectorAll('[data-placeholder]').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
+/* ---------- social links: shown only once they have an address in data.js ---------- */
+let anySocial = false;
+document.querySelectorAll('[data-social]').forEach((li) => {
+  const url = social[li.dataset.social];
+  if (!url) return;
+  li.querySelector('a').href = url;
+  li.hidden = false;
+  anySocial = true;
+});
+$('#closeRow').hidden = !anySocial;
+$('#navContact').hidden = !anySocial;

@@ -10,6 +10,52 @@ const SKY_VERT = /* glsl */`
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 
+const HASH = /* glsl */`
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }
+vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }`;
+
+// The clouds are by far the costliest part, and they drift slowly, so they are drawn small and only a few times a second.
+const NEBULA_FRAG = /* glsl */`
+precision highp float;
+varying vec2 vUv;
+uniform float uTime;
+uniform float uAspect;
+${HASH}
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
+}
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<6;i++){ v += a*noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }
+
+// ridged noise: thin bright filaments, like gas pulled into strands
+float ridged(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<5;i++){ v += a * (1.0 - abs(noise(p) * 2.0 - 1.0)); p = p * 2.1 + 3.3; a *= 0.5; } return v; }
+
+void main(){
+  vec2 uv = vUv;
+  float t = uTime;
+  vec2 p = vec2(uv.x * uAspect, uv.y) + vec2(t * 0.0022, -t * 0.0012);
+  // nebula: domain-warped clouds along a slanted band, cut by a darker dust lane
+  vec2 q = p * 1.35;
+  vec2 w = vec2(fbm(q + t * 0.006), fbm(q + vec2(5.2, 1.3) - t * 0.005));
+  float n1 = fbm(q + 1.6 * w);
+  float n2 = fbm(q * 2.1 - 1.2 * w + 8.0);
+  float lane = smoothstep(0.42, 0.72, fbm(q * 3.2 + w * 2.0 + 3.0));
+  float band = 0.35 + 0.65 * smoothstep(0.0, 0.9, 1.0 - abs(uv.y - 0.58 + (uv.x - 0.5) * 0.45) * 1.7);
+  vec3 neb = vec3(0.14, 0.26, 0.62) * smoothstep(0.3, 0.9, n1)
+           + vec3(0.42, 0.18, 0.62) * smoothstep(0.4, 0.95, n2) * 0.85
+           + vec3(0.85, 0.3, 0.45) * smoothstep(0.55, 1.0, n1 * n2 * 1.9) * 0.6
+           + vec3(0.12, 0.42, 0.5) * smoothstep(0.5, 1.0, n2 * (1.0 - n1) * 2.2) * 0.45;
+  // fine filaments threaded through the brighter clouds
+  float fil = pow(ridged(q * 2.6 + w * 1.4 + 11.0), 3.0);
+  neb += vec3(0.5, 0.62, 1.0) * fil * smoothstep(0.3, 0.8, n1) * 0.75
+       + vec3(0.9, 0.42, 0.62) * pow(ridged(q * 4.3 - w + 4.0), 5.0) * smoothstep(0.4, 0.9, n2) * 0.45;
+  // small dark knots of dust
+  neb *= 1.0 - smoothstep(0.62, 0.82, fbm(q * 6.0 + w * 3.0 + 17.0)) * 0.3;
+  neb *= band * (1.0 - lane * 0.75);
+  gl_FragColor = vec4(neb, lane);
+}`;
+
 // Deep space, made from scratch: drifting nebula clouds with a dust lane, far galaxies, and stars of three depths.
 // The pointer is a soft light that warms the gas and wakes the stars near it; a click sends out a pulse of light.
 const SKY_FRAG = /* glsl */`
@@ -22,20 +68,10 @@ uniform float uIn;      // fade-in on load
 uniform vec2 uPar;
 uniform vec2 uMouse;    // pointer in uv
 uniform float uMouseOn;
+uniform sampler2D uNebula;
 uniform vec3 uRip;      // pulse: uv x, uv y, start time
 
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }
-vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f*f*(3.0-2.0*f);
-  return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
-}
-float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<6;i++){ v += a*noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }
-
-// ridged noise: thin bright filaments, like gas pulled into strands
-float ridged(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<5;i++){ v += a * (1.0 - abs(noise(p) * 2.0 - 1.0)); p = p * 2.1 + 3.3; a *= 0.5; } return v; }
-
+${HASH}
 // a layer of point stars: density by cell probability, warm or cool, each twinkling at its own pace
 vec3 starLayer(vec2 p, float scale, float keep, float t){
   vec2 g = p * scale, id = floor(g), f = fract(g) - 0.5;
@@ -86,24 +122,10 @@ void main(){
 
   vec3 col = mix(vec3(0.02, 0.025, 0.07), vec3(0.045, 0.055, 0.13), uv.y);
 
-  // nebula: domain-warped clouds along a slanted band, cut by a darker dust lane
-  vec2 q = p * 1.35;
-  vec2 w = vec2(fbm(q + t * 0.006), fbm(q + vec2(5.2, 1.3) - t * 0.005));
-  float n1 = fbm(q + 1.6 * w);
-  float n2 = fbm(q * 2.1 - 1.2 * w + 8.0);
-  float lane = smoothstep(0.42, 0.72, fbm(q * 3.2 + w * 2.0 + 3.0));
-  float band = 0.35 + 0.65 * smoothstep(0.0, 0.9, 1.0 - abs(uv.y - 0.58 + (uv.x - 0.5) * 0.45) * 1.7);
-  vec3 neb = vec3(0.14, 0.26, 0.62) * smoothstep(0.3, 0.9, n1)
-           + vec3(0.42, 0.18, 0.62) * smoothstep(0.4, 0.95, n2) * 0.85
-           + vec3(0.85, 0.3, 0.45) * smoothstep(0.55, 1.0, n1 * n2 * 1.9) * 0.6
-           + vec3(0.12, 0.42, 0.5) * smoothstep(0.5, 1.0, n2 * (1.0 - n1) * 2.2) * 0.45;
-  // fine filaments threaded through the brighter clouds
-  float fil = pow(ridged(q * 2.6 + w * 1.4 + 11.0), 3.0);
-  neb += vec3(0.5, 0.62, 1.0) * fil * smoothstep(0.3, 0.8, n1) * 0.75
-       + vec3(0.9, 0.42, 0.62) * pow(ridged(q * 4.3 - w + 4.0), 5.0) * smoothstep(0.4, 0.9, n2) * 0.45;
-  // small dark knots of dust
-  neb *= 1.0 - smoothstep(0.62, 0.82, fbm(q * 6.0 + w * 3.0 + 17.0)) * 0.3;
-  neb *= band * (1.0 - lane * 0.75);
+  // clouds come from the small texture baked by NEBULA_FRAG; alpha holds the dust lane
+  vec4 cloud = texture2D(uNebula, uv + uPar * vec2(0.012 / uAspect, 0.012));
+  vec3 neb = cloud.rgb;
+  float lane = cloud.a;
 
   // the pointer is a soft light in the gas
   vec2 dm = (uv - uMouse) * vec2(uAspect, 1.0);
@@ -189,7 +211,9 @@ export const tickAt = (i, n) => clamp01((i + 0.3) / n);
 
 export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  let quality = Math.min(window.devicePixelRatio, 1.75);
+  renderer.setPixelRatio(quality);
+  renderer.transmissionResolutionScale = 0.6;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
 
@@ -205,9 +229,24 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthWrite: false, toneMapped: false,
     uniforms: {
       uTime: { value: 0 }, uAspect: { value: 1 }, uRich: { value: 1 }, uIn: { value: 0 }, uPar: { value: new THREE.Vector2() },
-      uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uMouseOn: { value: 0 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -100) },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uMouseOn: { value: 0 }, uRip: { value: new THREE.Vector3(0.5, 0.5, -100) }, uNebula: { value: null },
     },
   });
+  const nebTarget = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType, depthBuffer: false });
+  const nebMat = new THREE.ShaderMaterial({
+    vertexShader: SKY_VERT, fragmentShader: NEBULA_FRAG, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+    uniforms: { uTime: skyMat.uniforms.uTime, uAspect: skyMat.uniforms.uAspect },
+  });
+  const nebScene = new THREE.Scene();
+  nebScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), nebMat));
+  const nebCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  skyMat.uniforms.uNebula.value = nebTarget.texture;
+  let nebFrame = 0;
+  function bakeNebula() {
+    renderer.setRenderTarget(nebTarget);
+    renderer.render(nebScene, nebCam);
+    renderer.setRenderTarget(null);
+  }
   let skyIn = 0;
   const SKY_DIST = 600;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), skyMat);
@@ -226,7 +265,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
   document.addEventListener('pointerleave', () => { mouseOnGoal = 0; });
   const ripple = (x, y) => { if (!reducedMotion) skyMat.uniforms.uRip.value.set(x / window.innerWidth, 1 - y / window.innerHeight, skyMat.uniforms.uTime.value); };
 
-  // ---------- a real 3D star field: it parallaxes when you orbit and parts around the pointer ----------
+  // ---------- a real 3D star field: it parallaxes when you orbit and brightens near the pointer ----------
   let starMat;
   {
     const N = 2200;
@@ -656,6 +695,9 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
+    const nw = Math.round(Math.min(960, Math.max(480, w * 0.6)));
+    nebTarget.setSize(nw, Math.max(1, Math.round(nw * h / w)));
+    nebFrame = 0;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const vh = 2 * SKY_DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -724,10 +766,25 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
     return { aim, dist, offX, offY, view, spin, tanV };
   }
 
+  // slower machines get a slightly softer picture instead of a stuttering one
+  let slow = 0, seen = 0;
+  function adapt(raw) {
+    if (raw > 0.25) return; // a pause, not a slow frame
+    seen++; slow += raw;
+    if (seen < 90) return;
+    if (slow / seen > 0.026 && quality > 0.8) {
+      quality = Math.max(0.8, quality * 0.8);
+      renderer.setPixelRatio(quality);
+      resize();
+    }
+    seen = 0; slow = 0;
+  }
   function frame() {
     requestAnimationFrame(frame);
-    if (document.hidden) { clock.getDelta(); return; }
-    step(clock.getDelta());
+    const raw = clock.getDelta();
+    if (document.hidden) return;
+    adapt(raw);
+    step(raw);
   }
   function step(raw) {
     const dt = Math.min(raw, 0.05);
@@ -927,6 +984,7 @@ export function initGraph({ canvas, labelLayer, onSelect, reducedMotion }) {
       camera.position.copy(controls.target).addScaledVector(tmp, len);
     }
     controls.update();
+    if (nebFrame++ % 4 === 0) bakeNebula();
     renderer.render(scene, camera);
   }
 

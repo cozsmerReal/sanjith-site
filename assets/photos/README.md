@@ -1,6 +1,6 @@
 # Photos
 
-Drop images here using these exact names. Each one appears automatically in the graph panel and the timeline; until then no photo frame is shown. Landscape images (4:3) work best.
+Put images here using these exact names, then add each file name to `photosReady` in `js/data.js` (for example `['makex.jpg']`). The photo then shows in the graph panel and the timeline. Landscape images (4:3) work best; keep them under about 300 KB.
 
 | File | Achievement |
 |---|---|

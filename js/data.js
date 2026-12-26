@@ -1,5 +1,14 @@
 // Everything on the site comes from here. Edit this file to add or change achievements.
-// Photos: drop an image at assets/photos/<photo> and it replaces the placeholder automatically.
+// Photos: put the image in assets/photos/ and add its file name to `photosReady` below.
+
+// Paste full profile addresses here. A link (and the Contact menu item) only shows once it has one.
+export const social = {
+  instagram: '',
+  linkedin: '',
+};
+
+// Photo files that exist in assets/photos/, e.g. ['makex.jpg', 'fll-2023.jpg']
+export const photosReady = [];
 
 export const categories = {
   robotics: { label: 'Robotics & Making' },

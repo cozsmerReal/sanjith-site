@@ -6,7 +6,20 @@
   <title>Sanjith · Engineer in progress</title>
   <meta name="description" content="Sanjith, IB Grade 11 student in Singapore. Robotics, space settlement design, NASA HERC, code, 3D design and debate, mapped as a graph in space.">
   <meta name="theme-color" content="#050813">
+  <link rel="canonical" href="https://cozsmerreal.github.io/sanjith-site/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sanjith">
+  <meta property="og:title" content="Sanjith · Engineer in progress">
+  <meta property="og:description" content="Robotics, NASA HERC, space settlement design, code and debate: the web of thoughts of an IB student in Singapore.">
+  <meta property="og:url" content="https://cozsmerreal.github.io/sanjith-site/">
+  <meta property="og:image" content="https://cozsmerreal.github.io/sanjith-site/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The name Sanjith glowing in front of a nebula">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preload" href="assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="importmap">
@@ -17,7 +30,9 @@
     }
   }
   </script>
+  <link rel="modulepreload" href="js/graph.js">
   <script type="module" src="js/main.js"></script>
+  <noscript><style>.stage, .web, .index, .timeline { display: none; } .hero { height: auto; } .noscript { position: relative; z-index: 1; padding: 0 var(--gutter); max-width: 60ch; }</style></noscript>
 </head>
 <body>
   <script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash && scrollY < 40) document.body.classList.add('is-intro', 'intro-name');</script>
@@ -36,7 +51,7 @@
       <a href="#web-full">Web</a>
       <a href="#index">Index</a>
       <a href="#timeline">Timeline</a>
-      <a href="#contact">Contact</a>
+      <a href="#contact" id="navContact" hidden>Contact</a>
     </nav>
   </header>
 
@@ -57,6 +72,8 @@
     </div>
   </aside>
 
+  <noscript><p class="noscript">This site needs JavaScript for the web, index and timeline. In short: robotics since 2018, FIRST LEGO League, MakeX, two seasons of NASA HERC, ARSSDC space settlement design, the Conrad Challenge and LawCon.</p></noscript>
+
   <main>
     <section class="hero" id="top" aria-label="Sanjith">
       <div class="hero-stage">
@@ -76,8 +93,7 @@
 
     <section class="web" id="web" aria-label="The web">
       <span class="anchor" id="web-full"></span>
-      <div class="web-stage">
-      </div>
+      <div class="web-stage"></div>
     </section>
 
     <section class="index" id="index" aria-labelledby="indexTitle">
@@ -102,17 +118,17 @@
 
   <footer class="close" id="contact">
     <p class="close-big" id="closeBig" lang="fr">Bienvenue <br>chez moi</p>
-    <div class="close-row" id="closeRow">
+    <div class="close-row" id="closeRow" hidden>
       <ul class="close-links">
-        <li><a href="#" aria-disabled="true" data-placeholder>
+        <li data-social="instagram" hidden><a target="_blank" rel="me noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6"/></svg>
-          Instagram <span class="soon">link soon</span></a></li>
-        <li><a href="#" aria-disabled="true" data-placeholder>
+          Instagram</a></li>
+        <li data-social="linkedin" hidden><a target="_blank" rel="me noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.6v.1M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.3-2.6s2.2.9 2.2 2.6V16"/></svg>
-          LinkedIn <span class="soon">link soon</span></a></li>
+          LinkedIn</a></li>
       </ul>
     </div>
-    <p class="close-foot"><span>© 2026 Sanjith</span><a href="#top" class="foot-top">Back to the web <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a></p>
+    <p class="close-foot"><span>© 2026 Sanjith</span><a href="#top" class="foot-top">Back to top <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a></p>
   </footer>
 </body>
 </html>

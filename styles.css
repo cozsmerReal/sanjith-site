@@ -182,7 +182,11 @@ body.is-intro .hero-foot { opacity: 0; }
 .web { position: relative; height: 270vh; }
 .anchor { position: absolute; left: 0; top: calc(100% - 100vh); width: 1px; height: 1px; }
 .web-stage { position: sticky; top: 0; height: 100vh; height: 100svh; }
-.no-webgl .stage-canvas { display: none; }
+/* no 3D: a plain night sky, and the scroll that only fed the 3D scene is skipped */
+.no-webgl .stage-canvas, .no-webgl .thread-line, .no-webgl .frame-nav a[href="#web-full"] { display: none; }
+.no-webgl .stage { background: radial-gradient(90% 60% at 80% 85%, #2a1c5c, transparent 70%), radial-gradient(80% 60% at 20% 30%, #10204f, transparent 70%), #03050d; }
+.no-webgl .web { height: 1px; overflow: hidden; }
+.no-webgl .timeline { height: calc(1vh + var(--n, 15) * 62vh + 100vh); }
 
 /* ---------- 03 · timeline: planets born one by one ---------- */
 .timeline { height: calc(260vh + var(--n, 15) * 62vh + 100vh); }
@@ -237,7 +241,7 @@ body.is-intro .hero-foot { opacity: 0; }
 
 /* ---------- 04 · index: categories as huge words ---------- */
 .index { position: relative; min-height: 100vh; min-height: 100svh; padding: calc(var(--frame-h) + 48px) var(--gutter) 72px; display: flex; flex-direction: column; justify-content: center; }
-.index::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(3 5 13 / 0.78), rgb(3 5 13 / 0.3) 40%, transparent 58%); }
+.index::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(3 5 13 / 0.88), rgb(3 5 13 / 0.62) 36%, transparent 60%); }
 .index > * { position: relative; }
 .idx-list { margin-top: 22px; width: min(52rem, 54vw); }
 .idx-word { display: inline-flex; align-items: flex-start; gap: 0.12em; border: 0; background: none; padding: 0.02em 0; cursor: pointer; text-align: left; font: 300 clamp(2.4rem, 5vw, 5.4rem)/1 var(--f-display); letter-spacing: -0.03em; color: var(--text); transition: color 0.45s var(--ease-out), text-shadow 0.45s var(--ease-out), transform 0.6s var(--ease-out); }
@@ -262,9 +266,7 @@ body.is-intro .hero-foot { opacity: 0; }
 .close-links { display: flex; flex-wrap: wrap; gap: 8px 40px; }
 .close-links a { display: inline-flex; align-items: baseline; gap: 12px; text-decoration: underline 1px transparent; text-underline-offset: 0.18em; font: 300 clamp(1.8rem, 2.6vw, 2.2rem)/1 var(--f-display); letter-spacing: -0.02em; transition: text-decoration-color 0.4s var(--ease-out); }
 .close-links a:hover { text-decoration-color: currentColor; }
-.close-links a[aria-disabled="true"] { cursor: not-allowed; }
 .close-links svg { align-self: center; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.soon { font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; color: var(--text-2); }
 .close-foot { margin-top: clamp(50px, 7vw, 100px); padding-top: 18px; border-top: var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font: var(--label); letter-spacing: var(--label-ls); text-transform: uppercase; color: var(--text-2); }
 .close-foot a { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .close-foot a:hover { color: var(--text); }
